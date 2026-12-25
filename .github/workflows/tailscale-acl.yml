@@ -1,0 +1,30 @@
+name: tailscale-acl
+# 官方 GitOps ACL：PR 只跑 test，main push 才 apply（policy.hujson 变更为唯一触发）。
+on:
+  pull_request:
+    paths: ["acl/policy.hujson"]
+  push:
+    branches: [main]
+    paths: ["acl/policy.hujson"]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "test（只校验）/ apply（写 ACL）"
+        type: choice
+        options: [test, apply]
+        default: test
+        required: true
+permissions:
+  contents: read
+jobs:
+  acls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: tailscale/gitops-acl-action@v1.5.2
+        with:
+          tailnet: mackarel-polaris.ts.net
+          api-key: ${{ secrets.TS_API_KEY }}
+          policy-file: ./acl/policy.hujson
+          action: ${{ github.event_name == 'push' && 'apply' || (github.event_name == 'workflow_dispatch' && inputs.action || 'test') }}
