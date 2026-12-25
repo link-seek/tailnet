@@ -1,0 +1,39 @@
+name: routes-report
+# 只读诊断：列出每台设备的 tags / advertised / enabled routes（用于声明式 routes 的现状核对）。
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TSKEY: ${{ secrets.TS_API_KEY }}
+    steps:
+      - name: report
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64, json, os, urllib.request
+          key = os.environ["TSKEY"]
+          auth = "Basic " + base64.b64encode((key + ":").encode()).decode()
+          API = "https://api.tailscale.com/api/v2"
+          def get(p):
+              req = urllib.request.Request(API + p, headers={"Authorization": auth, "Accept": "application/json"})
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  return json.load(r)
+          devs = get("/tailnet/-/devices").get("devices") or []
+          for d in sorted(devs, key=lambda x: x.get("hostname") or ""):
+              if not isinstance(d, dict):
+                  continue
+              did = d.get("id")
+              host = d.get("hostname", "?")
+              try:
+                  r = get(f"/device/{did}/routes")
+              except Exception as e:
+                  r = {"error": str(e)[:80]}
+              print(f"{host:<28} online={str(d.get('connectedToControl')).lower():5} "
+                    f"tags={','.join(d.get('tags') or []) or '-':<12} "
+                    f"advertised={r.get('advertisedRoutes')} enabled={r.get('enabledRoutes')}")
+          PY
