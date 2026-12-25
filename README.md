@@ -50,6 +50,8 @@ gh workflow run acl-apply.yml --repo link-seek/tailnet \
 
 ## 迁移状态（2026-12）
 
+- ✅ 2026-12-25 `acl-verify` run 51722394021：**仓里的 policy.hujson 与控制台一致（in sync）**；实际 tag 现状 = `tag:pc`（个人设备）/ `tag:hw`（ops）/ `tag:oci`（A 集群节点）；`talos-prod/docs/tailnet-naming.md` 里的 `kb-node/lifeboat/infra` 是过期文档
+
 - 本仓的 `acl/policy.hujson` 从 `link-seek/infra` 复制，当前先只用作 **verify**；`acl-apply` 在 `infra/ts-acl-apply` 退役前不要对生产 ACL 执行（避免两个写入口）。
 - 计划：verify 确认一致 → 其它仓改指向本仓（`talos-prod/talos/scripts/retag-tailnet.sh`、删除 talos-ops 的 `tailnet-device-gc.yml`、删 `talos-prod/talos-tailnet-list.yml`）→ 最后退役 `infra` 的 ts-* 流程。
 - TODO：`acl/policy.hujson` 的 tag 口径（hw/ali/oci/github/pc）与 `talos-prod/docs/tailnet-naming.md`（kb-node/lifeboat/infra）不一致，需用 verify 结果决定以哪边为准。

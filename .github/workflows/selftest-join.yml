@@ -1,0 +1,21 @@
+name: selftest-join
+# 自检：在 runner 上执行 action.yml 加入 tailnet 并打印状态（不改 ACL / 设备）。
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  join:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          ts_api_key: ${{ secrets.TS_API_KEY }}
+          hostname_prefix: ci-tailnet-selftest
+      - name: status
+        run: |
+          set -euo pipefail
+          tailscale status
+          tailscale status --json | python3 -c 'import json,sys; d=json.load(sys.stdin); s=d.get("Self") or {}; print("self:", s.get("HostName"), s.get("Online")); print("peers:", len(d.get("Peer") or {}))'
