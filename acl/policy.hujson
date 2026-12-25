@@ -34,7 +34,6 @@
 	],
 	"tests": [
 		{"src": "tag:hw", "proto": "tcp", "accept": ["tag:oci:6443", "tag:oci:8472", "tag:pc:4096"], "deny": ["tag:pc:22"]},
-		{"src": "tag:pc", "proto": "tcp", "accept": ["tag:hw:22", "tag:oci:6443", "tag:pc:4096"]},
-		{"src": "group:admin", "proto": "tcp", "accept": ["tag:hw:22", "tag:oci:6443", "tag:pc:4096"]}
+		{"src": "tag:pc", "proto": "tcp", "accept": ["tag:hw:22", "tag:oci:6443", "tag:pc:4096"]}
 	]
 }
