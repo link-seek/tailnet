@@ -11,7 +11,7 @@ Tailscale/tailnet 的**控制面唯一源**：ACL 正本 + 设备 tag/路由全�
 | 删除设备 | **本仓** `delete-device.yml`（唯一命令式） |
 | 每台节点的入网配置（hostname、extension、auth key） | 各自机器层仓（`talos-prod` / `talos-ops`） |
 | CI 临时加入 tailnet | 各调用方仓直接用官方 `tailscale/github-action` + org `TS_OAUTH_CREDENTIALS`（本仓不再提供 action） |
-| `infra` 仓的 `ts-*` 流程 | 有意保留（不动），见文末「例外」 |
+| `infra` 仓的 `ts-*` 流程 | 该仓已归档（只读、workflow 不可运行），无影响，见文末说明 |
 
 ## 怎么改东西（声明式）
 
@@ -81,13 +81,13 @@ gh workflow run delete-device.yml --repo link-seek/tailnet -f ip=100.91.222.51 -
 - 已退役（本仓内）：`acl-apply` / `acl-verify` / `devices` / `tailscale-acl` / `selftest-*` / `check` / `routes-report`（诊断并入 `tailnet.yml` 的 plan 输出），以及 composite `action.yml`（跨仓无调用方；CI 入网改官方 action）。
 - 设备删除/清理的最佳实践见 `docs/cleanup.md`。
 
-## 例外：`infra` 仓的 `ts-*` 暂不迁移
+## 说明：`infra` 仓已归档，`ts-*` 不必迁移
 
-`infra` 的 `ts-acl-apply.yml` / `ts-mint.yml` / `ts-cleanup.yml` 有意保留不动（用户决定）。影响：
+`link-seek/infra` 已于 2026-12-09 归档（最后 push 12-07），仓库只读、Actions 不可运行：
 
-- `ts-acl-apply` 仍是**第二个 ACL 写入口**（手动 dispatch + confirm）。本仓 PR 的 `plan` 每次都会跑，因此旁路写入会以 drift 形式被看见，`apply` 即以 git 为准收敛。
-- `ts-mint` 是第二个 key 签发入口（GPG 加密投递，一次一签），与官方 action 并存。
-- `ts-cleanup` 只清 `ci-infra-*` / `img-*` 且默认 dry-run，与本仓 `delete-device` 不冲突。
+- 其 `ts-acl-apply` / `ts-mint` / `ts-cleanup` 只是历史文件，**不构成第二写入口**，也不会再被 dispatch；
+- 其中的 terraform 也冻结在 `required_version >= 1.5`，无法也不需再改；
+- 唯一活跃的 tailnet 控制面就是本仓（`tailnet.yml` + `delete-device.yml`）。
 
 ## 待办
 
