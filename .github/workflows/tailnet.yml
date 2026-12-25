@@ -74,7 +74,8 @@ jobs:
                   routes = get(f"/device/{d.get('id')}/routes")
               except Exception as e:
                   routes = {"error": str(e)[:80]}
-              print(f"{d.get('hostname','?'):<28} tags={','.join(d.get('tags') or []) or '-':<12} "
+              print(f"{d.get('hostname','?'):<28} online={str(bool(d.get('connectedToControl'))):<5} "
+                    f"tags={','.join(d.get('tags') or []) or '-':<12} "
                     f"advertised={routes.get('advertisedRoutes')} enabled={routes.get('enabledRoutes')}")
           PY
 
