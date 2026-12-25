@@ -1,0 +1,54 @@
+name: Join tailnet (ephemeral)
+description: |
+  为 GitHub Actions job 现签一枚 ephemeral tailnet auth key 并加入 tailnet（后续 steps 可用 tailnet）。
+  使用 composite action（而不是 reusable workflow），这样网络命名空间与调用方 job 相同。
+inputs:
+  ts_api_key:
+    description: "Tailscale API key（建议 org secret TS_API_KEY）"
+    required: true
+  hostname_prefix:
+    description: "设备名前缀；最终 hostname = <prefix>-<GITHUB_RUN_ID>"
+    required: false
+    default: "ci"
+  tags:
+    description: "auth key 的 tag（逗号分隔，默认 tag:github）"
+    required: false
+    default: "tag:github"
+  expiry_seconds:
+    description: "key 有效期秒（1-86400）"
+    required: false
+    default: "3600"
+runs:
+  using: composite
+  steps:
+    - name: mint + join
+      shell: bash
+      env:
+        TS_API_KEY: ${{ inputs.ts_api_key }}
+        HOSTNAME_PREFIX: ${{ inputs.hostname_prefix }}
+        TAGS: ${{ inputs.tags }}
+        EXPIRY: ${{ inputs.expiry_seconds }}
+      run: |
+        set -euo pipefail
+        [ -n "${TS_API_KEY:-}" ] || { echo "FAIL: ts_api_key 为空"; exit 1; }
+        [[ "${EXPIRY}" =~ ^[0-9]+$ ]] && [ "$EXPIRY" -gt 0 ] && [ "$EXPIRY" -le 86400 ] \
+          || { echo "FAIL: expiry_seconds 必须 1-86400"; exit 1; }
+        BODY="$(TAGS="$TAGS" EXPIRY="$EXPIRY" python3 - <<'PY'
+        import json, os
+        tags = [t.strip() for t in os.environ["TAGS"].split(",") if t.strip()]
+        print(json.dumps({"capabilities": {"devices": {"create": {
+            "reusable": False, "ephemeral": True, "preauthorized": True, "tags": tags
+        }}}, "expirySeconds": int(os.environ["EXPIRY"])}))
+        PY
+        )"
+        KEY="$(curl -sS -m 30 -X POST \
+          -H "Authorization: Bearer $(printf '%s' "$TS_API_KEY" | tr -d '\r\n ')" \
+          -H 'Content-Type: application/json' -d "$BODY" \
+          https://api.tailscale.com/api/v2/tailnet/-/keys \
+          | python3 -c 'import json,sys; print(json.load(sys.stdin).get("key",""))')"
+        [ -n "$KEY" ] || { echo "FAIL: mint tailnet key"; exit 1; }
+        echo "::add-mask::$KEY"
+        curl -fsSL https://tailscale.com/install.sh | sh
+        sudo tailscale up --authkey="$KEY" --hostname="${HOSTNAME_PREFIX}-${GITHUB_RUN_ID}" \
+          --accept-routes=false --accept-dns=false
+        echo "tailnet joined: ${HOSTNAME_PREFIX}-${GITHUB_RUN_ID}"

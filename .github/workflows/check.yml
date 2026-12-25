@@ -1,0 +1,24 @@
+name: check
+# PR 闸门：ACL 可解析 + 脚本语法（不连 Tailscale）。
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: python / bash 语法
+        run: |
+          set -euo pipefail
+          python3 -m py_compile acl/ts-acl.py
+          bash -n acl/run-mode.sh
+      - name: ACL 可解析
+        run: |
+          set -euo pipefail
+          python3 acl/ts-acl.py norm acl/policy.hujson >/dev/null
+          echo "policy.hujson: parse ok"
