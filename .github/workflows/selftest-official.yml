@@ -29,7 +29,6 @@ jobs:
           oauth-secret: ${{ steps.oauth.outputs.sec }}
           tags: tag:github
           hostname: ci-tn-${{ github.run_id }}
-          args: --accept-routes=false --accept-dns=false
       - name: status
         run: |
           set -euo pipefail
