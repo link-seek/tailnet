@@ -55,6 +55,28 @@ jobs:
           set -o pipefail
           terraform -chdir=terraform init -input=false -no-color
           terraform -chdir=terraform plan -input=false -no-color -out=tfplan | tee /tmp/plan.txt
+      - name: 设备现状（tags / advertised / enabled routes）
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64, json, os, urllib.request
+          key = os.environ["TAILSCALE_API_KEY"]
+          auth = "Basic " + base64.b64encode((key + ":").encode()).decode()
+          API = "https://api.tailscale.com/api/v2"
+          def get(p):
+              req = urllib.request.Request(API + p, headers={"Authorization": auth, "Accept": "application/json"})
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  return json.load(r)
+          for d in sorted(get("/tailnet/-/devices").get("devices") or [], key=lambda x: x.get("hostname") or ""):
+              if not isinstance(d, dict):
+                  continue
+              try:
+                  routes = get(f"/device/{d.get('id')}/routes")
+              except Exception as e:
+                  routes = {"error": str(e)[:80]}
+              print(f"{d.get('hostname','?'):<28} tags={','.join(d.get('tags') or []) or '-':<12} "
+                    f"advertised={routes.get('advertisedRoutes')} enabled={routes.get('enabledRoutes')}")
+          PY
 
   apply:
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.action == 'apply')
