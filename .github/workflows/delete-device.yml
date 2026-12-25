@@ -1,0 +1,37 @@
+name: delete-device
+
+# 唯一命令式入口：删除 tailnet 设备（官方没有声明式删除）。
+# 安全策略：offline-only + tailnet IP 精确唯一命中 + confirm=yes + 删除后回读 GONE（fail-closed）。
+# 适用：CI/重装残留（*-1）、长期离线旧设备。带稳定 tag 的在线节点一律不会被删（脚本拒绝在线设备）。
+on:
+  workflow_dispatch:
+    inputs:
+      ip:
+        description: "要删设备的 tailnet IP（如 100.91.222.51）"
+        type: string
+        required: true
+      confirm:
+        description: "必须填 yes"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  delete:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: tailnet-prod
+    env:
+      TS_API_KEY: ${{ secrets.TS_API_KEY }}
+      DEVICE_IP: ${{ inputs.ip }}
+      CONFIRM: ${{ inputs.confirm }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 闸门
+        run: |
+          set -euo pipefail
+          [ "$CONFIRM" = "yes" ] || { echo "FAIL: confirm=yes 才允许删除"; exit 1; }
+      - name: 删除（offline + 唯一 IP + 回读 GONE）
+        run: bash acl/delete-device.sh
