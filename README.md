@@ -27,6 +27,7 @@ Tailscale/tailnet 的**控制面唯一源**：ACL 正本 + 设备 tag/路由全�
 |---|---|---|
 | `.github/workflows/tailnet.yml` | PR / push main / dispatch(`plan`\|`apply`) | **唯一声明式入口**：ACL + 设备 tag/路由 |
 | `.github/workflows/delete-device.yml` | dispatch（environment `tailnet-prod` 审批 + `confirm=yes`） | **唯一命令式**：删除离线残留设备 |
+| `.github/workflows/routes-report.yml` | dispatch | 只读诊断：每台设备的 tags / advertised / enabled routes |
 | `action.yml` | 被其它仓 `uses:` 调用 | 现签 ephemeral key 并加入 tailnet（同一 job 后续 steps 可联网；过渡用） |
 
 ## 凭据

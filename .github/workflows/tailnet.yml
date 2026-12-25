@@ -6,8 +6,9 @@ name: tailnet
 #   dispatch     → 手动 plan（诊断）/ apply（收敛控制台旁路漂移）
 # 控制台被旁路修改时，下一次 plan 会显示 ACL drift，apply 即以 git 为准收敛。
 on:
+  # PR 不设 path 过滤：`plan` 是 main 的必过检查，任何改动（含 README）都必须先跑一次，
+  # 否则非 acl/terraform 的 PR 会因必过检查永远 pending 而无法合并。
   pull_request:
-    paths: ["acl/**", "terraform/**", ".github/workflows/tailnet.yml"]
   push:
     branches: [main]
     paths: ["acl/**", "terraform/**"]
