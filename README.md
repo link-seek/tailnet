@@ -1,39 +1,51 @@
 # link-seek/tailnet
 
-Tailscale/tailnet 的**控制面唯一源**：ACL 正本、设备/路由/tag 操作、CI 临时入网 action。
+Tailscale/tailnet 的**控制面唯一源**：ACL 正本 + 设备 tag/路由全部声明式；另有一个「删设备」命令式入口（官方没有声明式删除）和一个 CI 临时入网 action。
 
 ## 边界
 
 | 东西 | 归属 |
 |---|---|
-| ACL 正本 `acl/policy.hujson`、设备 tag、路由审批、设备清理 | **本仓**（唯一写入口） |
-| 每台节点的入网配置（hostname、extension、encrypted auth key） | 各自机器层仓（`talos-prod` / `talos-ops`） |
-| 消费式“临时加入 tailnet”（GitHub Actions job） | 调用本仓的 composite action `action.yml` |
+| ACL 正本 `acl/policy.hujson` | **本仓**（`tailscale_acl` 资源负责送到控制面） |
+| 设备 tag、路由批准 | **本仓** `terraform/`（官方 `tailscale/tailscale` provider） |
+| 删除设备 | **本仓** `delete-device.yml`（唯一命令式） |
+| 每台节点的入网配置（hostname、extension、auth key） | 各自机器层仓（`talos-prod` / `talos-ops`） |
+| CI 临时加入 tailnet | 本仓 `action.yml`（过渡，后续各仓换官方 `tailscale/github-action`） |
 
-## 凭据
+## 怎么改东西（声明式）
 
-- 用 org secrets（visibility=all）：`TS_API_KEY`；需要 OAuth 换 token 的场景用 `TS_OAUTH_CREDENTIALS`
-- 本仓不落地长期密钥到 git
+改 `acl/policy.hujson` 或 `terraform/*.tf` → **PR**（自动 `terraform plan`，plan 阶段会连 API 校验 policy，含 `tests` 段）→ **合并** → push main 自动 `apply`（environment `tailnet-prod` 审批一次）。
+
+- ACL 与设备 tag/路由在**同一个 plan/apply** 里收敛，一个 `plan` 看全部漂移。
+- 控制台被旁路修改 → 下一次 `plan` 会显示 ACL drift，`apply` 以 git 为准收敛。
+- 首次纳管已完成：`terraform import`（只读拉取现网 ACL 进 state），随后 `plan` = `No changes`。
+- destroy 是 provider 的 no-op（不动 ACL），除非显式 `reset_acl_on_destroy = true`。
 
 ## 工作流
 
 | 文件 | 触发 | 用途 |
 |---|---|---|
-| `.github/workflows/acl-verify.yml` | dispatch | 只读：控制台 ACL vs `acl/policy.hujson` 比对 + 设备 tag 列表 |
-| `.github/workflows/acl-apply.yml` | dispatch（environment `tailnet-prod` 审批 + `confirm=yes`） | 写：`apply` / `tag-device` / `delete-device` / `approve-routes` |
-| `.github/workflows/check.yml` | PR / push main | ACL 可解析 + 脚本语法 |
-| `action.yml` | 被其它仓 `uses:` 调用 | 现签 ephemeral key 并加入 tailnet（同一 job 后续 steps 可联网） |
+| `.github/workflows/tailnet.yml` | PR / push main / dispatch(`plan`\|`apply`) | **唯一声明式入口**：ACL + 设备 tag/路由 |
+| `.github/workflows/delete-device.yml` | dispatch（environment `tailnet-prod` 审批 + `confirm=yes`） | **唯一命令式**：删除离线残留设备 |
+| `action.yml` | 被其它仓 `uses:` 调用 | 现签 ephemeral key 并加入 tailnet（同一 job 后续 steps 可联网；过渡用） |
 
-业务逻辑在 `acl/run-mode.sh`（无网络依赖的纯逻辑在 `acl/ts-acl.py`，可在本地跑）。
+## 凭据
+
+- org secrets（visibility=all）：`TS_API_KEY`（Terraform provider / 删设备）、`TS_OAUTH_CREDENTIALS`（CI OAuth 入网，JSON `{client_id,client_secret}`）
+- Terraform state 在华为云 OBS（`iac/tailnet/terraform.tfstate`），凭据 `PROD_HCLOUD_AK/SK`
+- 本仓不落地长期密钥到 git
 
 ## 其它仓怎么用
 
 1）控制面（低频、写）：跨仓 dispatch（需人/AI 的 PAT，默认 `GITHUB_TOKEN` 不能跨仓）：
 
 ```bash
-gh workflow run acl-verify.yml --repo link-seek/tailnet
-gh workflow run acl-apply.yml --repo link-seek/tailnet \
-  -f mode=tag-device -f device=talos-abc -f tags=tag:oci -f confirm=yes
+# 只读诊断（看 ACL/tag 漂移）
+gh workflow run tailnet.yml --repo link-seek/tailnet -f action=plan
+# 收敛控制台旁路漂移
+gh workflow run tailnet.yml --repo link-seek/tailnet -f action=apply
+# 删除离线残留设备（唯一命令式）
+gh workflow run delete-device.yml --repo link-seek/tailnet -f ip=100.91.222.51 -f confirm=yes
 ```
 
 2）临时入网（高频、在调用方 job 内）：
@@ -44,16 +56,14 @@ gh workflow run acl-apply.yml --repo link-seek/tailnet \
     ts_api_key: ${{ secrets.TS_API_KEY }}
     hostname_prefix: ci-talos-prod
 ```
-（composite action 不借用被调用仓 secrets；调用方用自己的 org secret 或传入）
 
 3）节点静态配置：不放这里，继续在各机器层仓（`talos/nodes.yaml`、`talos/patches/extension-tailscale.yaml`、`tailscale-auth.enc.yaml`）。
 
-## 迁移状态（2026-12）
+## 现状（2026-12）
 
-- ✅ routes-report（run 51745659572）：当前所有设备 `advertisedRoutes=[] / enabledRoutes=[]`，无 subnet router；因此暂无路由需要声明（之后如有广播路由，再用官方 Terraform `tailscale_device_subnet_routes` 声明）
-
-- ✅ 2026-12-25 `acl-verify` run 51722394021：**仓里的 policy.hujson 与控制台一致（in sync）**；实际 tag 现状 = `tag:pc`（个人设备）/ `tag:hw`（ops）/ `tag:oci`（A 集群节点）；`talos-prod/docs/tailnet-naming.md` 里的 `kb-node/lifeboat/infra` 是过期文档
-
-- 本仓的 `acl/policy.hujson` 从 `link-seek/infra` 复制，当前先只用作 **verify**；`acl-apply` 在 `infra/ts-acl-apply` 退役前不要对生产 ACL 执行（避免两个写入口）。
-- 计划：verify 确认一致 → 其它仓改指向本仓（`talos-prod/talos/scripts/retag-tailnet.sh`、删除 talos-ops 的 `tailnet-device-gc.yml`、删 `talos-prod/talos-tailnet-list.yml`）→ 最后退役 `infra` 的 ts-* 流程。
-- TODO：`acl/policy.hujson` 的 tag 口径（hw/ali/oci/github/pc）与 `talos-prod/docs/tailnet-naming.md`（kb-node/lifeboat/infra）不一致，需用 verify 结果决定以哪边为准。
+- ACL 正本已纳管 Terraform：`tailscale_acl.policy` = `acl/policy.hujson`，纳管后 `plan` = `No changes`。
+- 设备 tag 由 `terraform/device_tags.tf` 声明 10 台稳定设备（`tag:hw` ops / `tag:oci` A 集群节点 / `tag:pc` 个人设备）；ephemeral CI 设备与无稳定角色的手机会被排除。
+- 路由：当前所有设备 `advertisedRoutes=[] / enabledRoutes=[]`，无 subnet router，故未声明；需要时加 `tailscale_device_subnet_routes`。
+- 旧的 `acl-apply` / `acl-verify` / `devices` / `tailscale-acl` / `selftest-*` / `check` 已退役（官方组件 + 单一 Terraform 入口替代，避免双写入口）。
+- 设备删除/清理的最佳实践见 `docs/cleanup.md`。
+- 待办：把 `talos-prod` / `talos-ops` / `infra` 的调用方切到本仓（`retag-tailnet.sh`、删 `talos-tailnet-list.yml` 与 `tailnet-device-gc.yml`），最后退役 `infra` 的 ts-* 流程。

@@ -19,6 +19,6 @@
 
 ## 本仓现状
 
-- `acl-apply mode=delete-device` 就是上述模式：按 tailnet IP、只允许 offline 且唯一匹配、confirm=yes、environment 审批、删后回读。
-- CI 临时入网应使用官方 `tailscale/github-action`（ephemeral，自动回收）；节点重装后的 `*-1` 残留用 `delete-device` 清。
+- `delete-device.yml` 就是上述模式：按 tailnet IP、只允许 offline 且唯一匹配、confirm=yes、environment 审批、删后回读 GONE。
+- CI 临时入网应使用官方 `tailscale/github-action`（ephemeral，自动回收）；节点重装后的 `*-1` 残留用 `delete-device.yml` 清。
 - 定期建议：每季度人工跑一次“列设备 → 选离线旧 CI/重装残留 → delete-device”，不需要定时自动删。
