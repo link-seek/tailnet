@@ -33,11 +33,8 @@
 		{"action": "check", "src": ["autogroup:member"], "dst": ["autogroup:self"], "users": ["autogroup:nonroot", "root"]}
 	],
 	"tests": [
-		{"src": "tag:hw", "allow": ["100.73.182.4:8472", "100.93.119.21:6443", "100.85.128.116:6443"]},
-		{"src": "tag:hw", "allow": ["100.73.221.121:14443"]},
-		{"src": "tag:pc", "allow": ["100.100.246.95:22", "100.73.182.4:22", "100.93.119.21:22"]},
-		{"src": "tag:github", "allow": ["100.100.246.95:22", "100.73.182.4:6443"]},
-		{"src": "tag:hw", "allow": ["100.85.128.116:22"]},
-		{"src": "tag:ali", "allow": ["100.69.220.112:4096"]}
+		{"src": "tag:hw", "proto": "tcp", "accept": ["tag:oci:6443", "tag:oci:8472", "tag:pc:4096"], "deny": ["tag:pc:22"]},
+		{"src": "tag:pc", "proto": "tcp", "accept": ["tag:hw:22", "tag:oci:6443", "tag:pc:4096"]},
+		{"src": "group:admin", "proto": "tcp", "accept": ["tag:hw:22", "tag:oci:6443", "tag:pc:4096"]}
 	]
 }

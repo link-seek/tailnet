@@ -50,6 +50,8 @@ gh workflow run acl-apply.yml --repo link-seek/tailnet \
 
 ## 迁移状态（2026-12）
 
+- ✅ routes-report（run 51745659572）：当前所有设备 `advertisedRoutes=[] / enabledRoutes=[]`，无 subnet router；因此暂无路由需要声明（之后如有广播路由，再用官方 Terraform `tailscale_device_subnet_routes` 声明）
+
 - ✅ 2026-12-25 `acl-verify` run 51722394021：**仓里的 policy.hujson 与控制台一致（in sync）**；实际 tag 现状 = `tag:pc`（个人设备）/ `tag:hw`（ops）/ `tag:oci`（A 集群节点）；`talos-prod/docs/tailnet-naming.md` 里的 `kb-node/lifeboat/infra` 是过期文档
 
 - 本仓的 `acl/policy.hujson` 从 `link-seek/infra` 复制，当前先只用作 **verify**；`acl-apply` 在 `infra/ts-acl-apply` 退役前不要对生产 ACL 执行（避免两个写入口）。
