@@ -1,0 +1,53 @@
+name: acl-apply
+# 唯一写入口：ACL apply / tag-device / delete-device / approve-routes。
+# - environment tailnet-prod（人工审批）
+# - 所有模式都必须 confirm=yes（脚本内再校验一次）
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "apply | tag-device | delete-device | approve-routes"
+        type: choice
+        options: [apply, tag-device, delete-device, approve-routes]
+        default: apply
+        required: true
+      device:
+        description: "tag-device/delete-device/approve-routes：设备 hostname（delete-device 用 tailnet IP）"
+        type: string
+        default: ""
+      tags:
+        description: "tag-device：完整 tag 集合（逗号分隔，覆盖式，如 tag:github, tag:pc）"
+        type: string
+        default: ""
+      routes:
+        description: "approve-routes：逗号分隔的路由（默认 192.168.1.0/24）"
+        type: string
+        default: "192.168.1.0/24"
+      confirm:
+        description: "必须填 yes"
+        type: string
+        default: ""
+permissions:
+  contents: read
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: tailnet-prod
+    env:
+      TSKEY: ${{ secrets.TS_API_KEY }}
+      MODE: ${{ inputs.mode }}
+      CONFIRM: ${{ inputs.confirm }}
+      DEVICE: ${{ inputs.device }}
+      TAGS: ${{ inputs.tags }}
+      ROUTES: ${{ inputs.routes }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 闸门
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          set -euo pipefail
+          [ "$CONFIRM" = "yes" ] || { echo "FAIL: confirm=yes 才允许变更"; exit 1; }
+      - name: 执行（apply/tag/delete/approve-routes）
+        run: bash acl/run-mode.sh
