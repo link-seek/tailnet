@@ -1,0 +1,46 @@
+name: Join tailnet (ephemeral)
+description: |
+  调官方 tailscale/github-action 用 OAuth 客户端加入 tailnet（ephemeral + preauthorized）。
+  CI 临时入网的唯一入口：跑完/断线后由控制面自动回收，不写 ACL、不声明设备。
+
+inputs:
+  oauth_credentials:
+    description: "org secret TS_OAUTH_CREDENTIALS（JSON：{client_id, client_secret}）"
+    required: true
+  hostname:
+    description: "tailnet 设备名（DNS label：字母数字与 -；建议 <前缀>-<run_id>）"
+    required: true
+  tags:
+    description: "入网 tag（OAuth client 必须允许；默认 tag:github）"
+    required: false
+    default: "tag:github"
+  args:
+    description: "附加 tailscale up 参数（默认空；不要重复官方 action 已传的 flag）"
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: OAuth 凭据解析（JSON → client_id / client_secret）
+      id: oauth
+      shell: bash
+      env:
+        CRED: ${{ inputs.oauth_credentials }}
+      run: |
+        set -euo pipefail
+        [ -n "${CRED:-}" ] || { echo "FAIL: 缺 oauth_credentials（TS_OAUTH_CREDENTIALS）"; exit 1; }
+        CID="$(CRED="$CRED" python3 -c 'import json,os;print(json.loads(os.environ["CRED"])["client_id"])')"
+        SEC="$(CRED="$CRED" python3 -c 'import json,os;print(json.loads(os.environ["CRED"])["client_secret"])')"
+        echo "::add-mask::$CID"
+        echo "::add-mask::$SEC"
+        echo "cid=$CID" >> "$GITHUB_OUTPUT"
+        echo "sec=$SEC" >> "$GITHUB_OUTPUT"
+    - name: Tailscale up（官方 action：OAuth + ephemeral + tag）
+      uses: tailscale/github-action@v4.4.0
+      with:
+        oauth-client-id: ${{ steps.oauth.outputs.cid }}
+        oauth-secret: ${{ steps.oauth.outputs.sec }}
+        tags: ${{ inputs.tags }}
+        hostname: ${{ inputs.hostname }}
+        args: ${{ inputs.args }}
