@@ -10,7 +10,7 @@ Tailscale/tailnet 的**控制面唯一源**：ACL 正本 + 设备 tag/路由全�
 | 设备 tag、路由批准 | **本仓** `terraform/`（官方 `tailscale/tailscale` provider） |
 | 删除设备 | **本仓** `delete-device.yml`（唯一命令式） |
 | 每台节点的入网配置（hostname、extension、auth key） | 各自机器层仓（`talos-prod` / `talos-ops`） |
-| CI 临时加入 tailnet | 各调用方仓直接用官方 `tailscale/github-action` + org `TS_OAUTH_CREDENTIALS`（本仓不再提供 action） |
+| CI 临时加入 tailnet | **本仓** `action.yml`（调官方 `tailscale/github-action`）+ org `TS_OAUTH_CREDENTIALS` |
 | `infra` 仓的 `ts-*` 流程 | 该仓已归档（只读、workflow 不可运行），无影响，见文末说明 |
 
 ## 怎么改东西（声明式）
@@ -29,6 +29,7 @@ Tailscale/tailnet 的**控制面唯一源**：ACL 正本 + 设备 tag/路由全�
 |---|---|---|
 | `.github/workflows/tailnet.yml` | PR / push main / dispatch(`plan`\|`apply`) | **唯一声明式入口**：ACL + 设备 tag/路由 |
 | `.github/workflows/delete-device.yml` | dispatch（environment `tailnet-prod` 审批 + `confirm=yes`） | **唯一命令式**：删除离线残留设备 |
+| `action.yml`（composite，非 workflow） | 调用方 `uses: link-seek/tailnet@main` | **唯一 CI 入网入口**：官方 `tailscale/github-action`（OAuth + ephemeral + `tag:github`） |
 
 ## 凭据
 
@@ -49,25 +50,16 @@ gh workflow run tailnet.yml --repo link-seek/tailnet -f action=apply
 gh workflow run delete-device.yml --repo link-seek/tailnet -f ip=100.91.222.51 -f confirm=yes
 ```
 
-2）CI 临时入网（在各调用方 job 内，用官方 action，ephemeral 自动回收）：
+2）CI 临时入网（在调用方 job 内，一行调用本仓 action；内部是官方 `tailscale/github-action@v4.4.0`，ephemeral 自动回收）：
 
 ```yaml
-- name: OAuth 凭据解析（org secret TS_OAUTH_CREDENTIALS 是 JSON{client_id,client_secret}）
-  id: oauth
-  env: {CRED: '${{ secrets.TS_OAUTH_CREDENTIALS }}'}
-  run: |
-    set -euo pipefail
-    CID="$(CRED="$CRED" python3 -c 'import json,os;print(json.loads(os.environ["CRED"])["client_id"])')"
-    SEC="$(CRED="$CRED" python3 -c 'import json,os;print(json.loads(os.environ["CRED"])["client_secret"])')"
-    echo "::add-mask::$CID"; echo "::add-mask::$SEC"
-    echo "cid=$CID" >> "$GITHUB_OUTPUT"; echo "sec=$SEC" >> "$GITHUB_OUTPUT"
-- uses: tailscale/github-action@v4.4.0
+- uses: link-seek/tailnet@main
   with:
-    oauth-client-id: ${{ steps.oauth.outputs.cid }}
-    oauth-secret: ${{ steps.oauth.outputs.sec }}
-    tags: tag:github
-    hostname: ci-${{ github.run_id }}
+    oauth_credentials: ${{ secrets.TS_OAUTH_CREDENTIALS }}
+    hostname: ci-${{ github.run_id }}   # DNS label，建议带前缀/run_id（matrix 场景带节点名）
 ```
+
+可选 `tags`（默认 `tag:github`）、`args`。不用在调用仓里解析 OAuth JSON，也不要在调用仓里手写 mint key。
 
 3）节点静态配置：不放这里，继续在各机器层仓（`talos/nodes.yaml`、`talos/patches/extension-tailscale.yaml`、`tailscale-auth.enc.yaml`）。
 
