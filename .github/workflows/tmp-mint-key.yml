@@ -1,0 +1,62 @@
+name: tmp-mint-key
+
+# 一次性：用 TS_API_KEY 签一把 reusable/preauthorized/tag:oci 的 auth key（合法期内可反复重装用），
+# 作为 artifact 取回；用完删本 workflow 与 artifact。
+on:
+  workflow_dispatch:
+    inputs:
+      expiry_seconds:
+        description: "有效期秒（默认 7776000=90 天）"
+        required: true
+        default: "7776000"
+      tags:
+        description: "tag（默认 tag:oci）"
+        required: true
+        default: "tag:oci"
+
+permissions:
+  contents: read
+
+jobs:
+  mint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TS_API_KEY: ${{ secrets.TS_API_KEY }}
+      EXPIRY: ${{ inputs.expiry_seconds }}
+      TAGS: ${{ inputs.tags }}
+    steps:
+      - name: mint
+        run: |
+          set -euo pipefail
+          [ -n "${TS_API_KEY:-}" ] || { echo "FAIL: 缺 TS_API_KEY"; exit 1; }
+          python3 - <<'PY' > /tmp/tskey
+          import base64, json, os, urllib.request
+          key = os.environ["TS_API_KEY"]
+          auth = "Basic " + base64.b64encode((key + ":").encode()).decode()
+          body = json.dumps({
+              "capabilities": {"devices": {"create": {
+                  "reusable": True,
+                  "ephemeral": False,
+                  "preauthorized": True,
+                  "tags": [t.strip() for t in os.environ["TAGS"].split(",") if t.strip()],
+              }}},
+              "expirySeconds": int(os.environ["EXPIRY"]),
+          }).encode()
+          req = urllib.request.Request(
+              "https://api.tailscale.com/api/v2/tailnet/-/keys",
+              data=body, method="POST",
+              headers={"Authorization": auth, "Content-Type": "application/json"},
+          )
+          with urllib.request.urlopen(req, timeout=30) as r:
+              d = json.load(r)
+          print(d.get("key", ""))
+          PY
+          [ -s /tmp/tskey ] || { echo "FAIL: mint 返回空"; exit 1; }
+          echo "::add-mask::$(cat /tmp/tskey)"
+          echo "minted reusable key (tag=$(echo "$TAGS"), expiry=${EXPIRY}s)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tskey-${{ github.run_id }}
+          path: /tmp/tskey
+          retention-days: 1
