@@ -7,6 +7,7 @@ locals {
     "talos-dxp-hrb" = ["tag:oci"]
     "talos-edk-lpt" = ["tag:oci"]
     "talos-hw21" = ["tag:oci"]
+    "talos-hw41" = ["tag:oci"]
     "talos-poc-cp" = ["tag:oci"]
     "talos-poc-worker" = ["tag:oci"]
     "mesh-xyc-pc" = ["tag:pc"]
